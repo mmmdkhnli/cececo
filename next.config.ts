@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
         'cececo.org',
         'www.cececo.org',
       ],
-      bodySizeLimit: '35mb',
+      bodySizeLimit: '101mb',
     },
   },
 };

@@ -1,5 +1,7 @@
 export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 export const MAX_DOCUMENT_SIZE_BYTES = 30 * 1024 * 1024;
+// Keep next.config.ts `serverActions.bodySizeLimit` and nginx `client_max_body_size` above this.
+export const MAX_VIDEO_SIZE_BYTES = 100 * 1024 * 1024;
 
 export function formatFileSize(bytes: number) {
   if (bytes >= 1024 * 1024) {

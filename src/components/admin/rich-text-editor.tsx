@@ -13,6 +13,7 @@ import {
   AlignRight,
   Bold,
   Eraser,
+  Film,
   GalleryHorizontal,
   ImageIcon,
   Italic,
@@ -20,14 +21,17 @@ import {
   List,
   ListOrdered,
   Loader2,
+  MonitorPlay,
 } from "lucide-react";
 
-import { uploadImage } from "@/app/admin/upload-action";
-import { MAX_IMAGE_SIZE_BYTES, formatFileSize, UPLOAD_NETWORK_ERROR } from "@/lib/upload-limits";
+import { uploadImage, uploadVideo } from "@/app/admin/upload-action";
+import { MAX_IMAGE_SIZE_BYTES, MAX_VIDEO_SIZE_BYTES, formatFileSize, UPLOAD_NETWORK_ERROR } from "@/lib/upload-limits";
+import { toVideoEmbedUrl } from "@/lib/video-embed";
 import { FormField } from "@/components/admin/ui/form-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/admin/ui/select";
 import { Toggle } from "@/components/admin/ui/toggle";
 import { Carousel } from "@/components/admin/carousel-extension";
+import { VideoEmbed, VideoFile } from "@/components/admin/video-extensions";
 
 const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
@@ -36,11 +40,19 @@ function Toolbar({
   onInsertImageClick,
   imagePending,
   allowImage,
+  onInsertVideoLinkClick,
+  onUploadVideoClick,
+  videoPending,
+  allowVideo,
 }: {
   editor: Editor | null;
   onInsertImageClick: () => void;
   imagePending: boolean;
   allowImage: boolean;
+  onInsertVideoLinkClick: () => void;
+  onUploadVideoClick: () => void;
+  videoPending: boolean;
+  allowVideo: boolean;
 }) {
   if (!editor) return null;
   return (
@@ -147,6 +159,26 @@ function Toolbar({
           <GalleryHorizontal className="size-4" />
         </Toggle>
       )}
+      {allowVideo && (
+        <Toggle
+          size="sm"
+          aria-label="Embed YouTube / Vimeo video"
+          title="Embed YouTube / Vimeo video"
+          onPressedChange={onInsertVideoLinkClick}
+        >
+          <MonitorPlay className="size-4" />
+        </Toggle>
+      )}
+      {allowVideo && (
+        <Toggle
+          size="sm"
+          aria-label="Upload video"
+          title="Upload video (MP4, WEBM, MOV — max 100MB)"
+          onPressedChange={onUploadVideoClick}
+        >
+          {videoPending ? <Loader2 className="size-4 animate-spin" /> : <Film className="size-4" />}
+        </Toggle>
+      )}
       <Toggle
         size="sm"
         aria-label="Clear formatting"
@@ -163,16 +195,20 @@ export function RichTextEditor({
   defaultValue,
   label,
   allowImage = true,
+  allowVideo = allowImage,
 }: {
   name: string;
   defaultValue?: string | null;
   label?: string;
   allowImage?: boolean;
+  allowVideo?: boolean;
 }) {
   const [html, setHtml] = useState(defaultValue ?? "");
   const [imagePending, setImagePending] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [videoPending, setVideoPending] = useState(false);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
     extensions: [
@@ -188,6 +224,7 @@ export function RichTextEditor({
       // centred inside centred sections.
       TextAlign.configure({ types: ["heading", "paragraph"], defaultAlignment: "inherit" }),
       ...(allowImage ? [Image.configure({ HTMLAttributes: { class: "rounded-image w-full h-auto" } }), Carousel] : []),
+      ...(allowVideo ? [VideoEmbed, VideoFile] : []),
     ],
     content: defaultValue ?? "",
     immediatelyRender: false,
@@ -235,6 +272,47 @@ export function RichTextEditor({
     }
   }
 
+  function handleInsertVideoLink() {
+    if (!editor) return;
+    const input = window.prompt("YouTube or Vimeo link:", "https://");
+    if (!input || input === "https://") return;
+    setImageError(null);
+    const src = toVideoEmbedUrl(input);
+    if (!src) {
+      setImageError("That link isn't a recognised YouTube or Vimeo video.");
+      return;
+    }
+    editor.chain().focus().setVideoEmbed(src).run();
+    setHtml(editor.getHTML());
+  }
+
+  async function handleVideoSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !editor) return;
+    setImageError(null);
+    if (file.size > MAX_VIDEO_SIZE_BYTES) {
+      setImageError(`File is ${formatFileSize(file.size)} — maximum allowed size is ${formatFileSize(MAX_VIDEO_SIZE_BYTES)}.`);
+      return;
+    }
+    setVideoPending(true);
+    const fd = new FormData();
+    fd.set("file", file);
+    try {
+      const result = await uploadVideo(fd);
+      if (result.error) {
+        setImageError(result.error);
+      } else if (result.url) {
+        editor.chain().focus().setVideoFile(result.url).run();
+        setHtml(editor.getHTML());
+      }
+    } catch {
+      setImageError(UPLOAD_NETWORK_ERROR);
+    } finally {
+      setVideoPending(false);
+    }
+  }
+
   const body = (
     <>
       <div className="rounded-lg border border-input">
@@ -243,6 +321,10 @@ export function RichTextEditor({
           imagePending={imagePending}
           allowImage={allowImage}
           onInsertImageClick={() => fileInputRef.current?.click()}
+          allowVideo={allowVideo}
+          videoPending={videoPending}
+          onInsertVideoLinkClick={handleInsertVideoLink}
+          onUploadVideoClick={() => videoInputRef.current?.click()}
         />
         <EditorContent editor={editor} />
       </div>
@@ -253,6 +335,15 @@ export function RichTextEditor({
           accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
           className="sr-only"
           onChange={handleFileSelected}
+        />
+      )}
+      {allowVideo && (
+        <input
+          ref={videoInputRef}
+          type="file"
+          accept="video/mp4,video/webm,video/quicktime"
+          className="sr-only"
+          onChange={handleVideoSelected}
         />
       )}
       {imageError && <p className="text-xs text-destructive">{imageError}</p>}

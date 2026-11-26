@@ -1,11 +1,15 @@
 "use server";
 
 import { mkdir, writeFile } from "fs/promises";
+import { createWriteStream } from "fs";
+import { Readable } from "stream";
+import { pipeline } from "stream/promises";
+import type { ReadableStream as WebReadableStream } from "stream/web";
 import path from "path";
 import { randomUUID } from "crypto";
 import { getSession } from "@/lib/session";
 import { deleteUploadedFile } from "@/lib/uploads";
-import { MAX_IMAGE_SIZE_BYTES, MAX_DOCUMENT_SIZE_BYTES, formatFileSize } from "@/lib/upload-limits";
+import { MAX_IMAGE_SIZE_BYTES, MAX_DOCUMENT_SIZE_BYTES, MAX_VIDEO_SIZE_BYTES, formatFileSize } from "@/lib/upload-limits";
 
 const ALLOWED_TYPES = [
   "image/png",
@@ -109,4 +113,42 @@ export async function deleteDocument(url: string): Promise<{ error?: string }> {
   }
   await deleteUploadedFile(url);
   return {};
+}
+
+const VIDEO_TYPES: Record<string, string> = {
+  "video/mp4": ".mp4",
+  "video/webm": ".webm",
+  "video/quicktime": ".mov",
+};
+
+export async function uploadVideo(formData: FormData): Promise<{ url?: string; error?: string }> {
+  const session = await getSession();
+  if (!session.userId) {
+    return { error: "Session expired, please sign in again." };
+  }
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "No file selected." };
+  }
+  const ext = VIDEO_TYPES[file.type];
+  if (!ext) {
+    return { error: "Only MP4, WEBM, or MOV is allowed." };
+  }
+  if (file.size > MAX_VIDEO_SIZE_BYTES) {
+    return {
+      error: `File is ${formatFileSize(file.size)} — maximum allowed size is ${formatFileSize(MAX_VIDEO_SIZE_BYTES)}.`,
+    };
+  }
+
+  const filename = `${randomUUID()}${ext}`;
+  const uploadsDir = path.join(process.cwd(), "public", "uploads");
+  await mkdir(uploadsDir, { recursive: true });
+  // Streamed to disk rather than copied into one more buffer, since videos can be up to 100MB.
+  await pipeline(
+    Readable.fromWeb(file.stream() as WebReadableStream),
+    createWriteStream(path.join(uploadsDir, filename)),
+  );
+
+  return { url: `/uploads/${filename}` };
 }
