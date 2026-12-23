@@ -67,7 +67,7 @@ export function NavbarClient({ links, logo }: { links: NavLink[]; logo: string }
   const nav = useNavbarState();
 
   return (
-    <section className="navbar-hack fixed inset-0 bottom-auto z-999 mx-auto mt-0 mb-8 flex w-full items-center justify-center bg-transparent! px-0 lg:mt-6 lg:mx-[2%] lg:w-auto scheme-2 badge-alt alternate">
+    <section className="navbar-hack fixed lg:absolute inset-0 bottom-auto z-999 mx-auto mt-0 mb-8 flex w-full items-center justify-center bg-transparent! px-0 lg:mt-6 lg:mx-[2%] lg:w-auto scheme-2 badge-alt alternate">
       <Card
         className={`relative flex min-h-16 w-full items-center justify-between gap-4 overflow-visible rounded-none shadow-lg shadow-neutral-darkest/20 px-5 md:min-h-18 md:px-8 lg:w-auto lg:px-6 lg:rounded-card ${GLASS_PANEL}`}
       >
